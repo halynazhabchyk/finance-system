@@ -48,6 +48,12 @@ services:
       - "--providers.consulcatalog.refreshinterval=5s"
       - "--providers.file.filename=/etc/traefik/dynamic.yml"
       - "--providers.file.watch=true"
+      # Prometheus metrics on an internal entrypoint (not published to the host).
+      - "--entrypoints.metrics.address=:8082"
+      - "--metrics.prometheus=true"
+      - "--metrics.prometheus.entryPoint=metrics"
+      - "--metrics.prometheus.addRoutersLabels=true"
+      - "--metrics.prometheus.buckets=0.005,0.01,0.025,0.05,0.1,0.25,0.5,1,2.5,5,10"
     ports:
       - "${TRAEFIK_PORT:-8080}:80"
     volumes:
@@ -439,8 +445,35 @@ services:
         condition: service_healthy
     healthcheck: *ai-healthcheck
 
+  # --- Monitoring ---
+  prometheus:
+    image: prom/prometheus:v3.4.1
+    container_name: finance-prometheus
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+      - "--web.enable-lifecycle"
+    volumes:
+      - ./infra/prometheus:/etc/prometheus:ro
+      - prometheus_data:/prometheus
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    depends_on:
+      consul:
+        condition: service_healthy
+      traefik:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
 volumes:
   consul_data:
   postgres_data:
   rabbitmq_data:
   keycloak_db_data:
+  prometheus_data:

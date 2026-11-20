@@ -1,0 +1,26 @@
+# Prometheus: metrics of the API gateway (Traefik) and the three business services.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # Traefik exposes metrics on the internal "metrics" entrypoint (not published to the host).
+  - job_name: traefik
+    static_configs:
+      - targets: ["traefik:8082"]
+
+  # Every registered instance is discovered in Consul, so scaled replicas are scraped too.
+  - job_name: services
+    metrics_path: /internal/metrics
+    consul_sd_configs:
+      - server: consul:8500
+        services: [user-service, budget-service, report-service]
+    relabel_configs:
+      - source_labels: [__meta_consul_service]
+        target_label: service
+      - source_labels: [__meta_consul_service_id]
+        target_label: instance
