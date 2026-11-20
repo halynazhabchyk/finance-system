@@ -1,8 +1,11 @@
 import uuid
-from app.core.config import get_settings
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
+
+from opentelemetry import trace
+
+from app.core.config import get_settings
 
 
 def test_outbox_event_preserves_envelope_identity():
@@ -119,6 +122,7 @@ def _pending_row():
         status="PENDING",
         published_at=None,
         publish_attempts=0,
+        trace_context=None,
         last_error=None,
     )
 
@@ -235,3 +239,31 @@ def test_snapshot_rejects_unknown_event_type():
             SimpleNamespace(budget_id=uuid.uuid4()),
             "BudgetSnapshotChanged",
         )
+
+
+def test_outbox_row_keeps_the_request_trace_and_the_publisher_continues_it(monkeypatch):
+    """The event is published later by the worker; the trace of the original request goes on."""
+    from app.integrations import outbox
+    from app.workers import outbox_publisher
+    from shared.observability.tracing import configure_tracing
+
+    configure_tracing("budget-service")
+    added = []
+    db = SimpleNamespace(add=added.append)
+    event = {"event_id": str(uuid.uuid4()), "event_type": "ExpenseCreated", "aggregate_type": "Expense", "aggregate_id": str(uuid.uuid4())}
+
+    with trace.get_tracer("tests").start_as_current_span("POST /internal/budgets/{budget_id}/expenses") as span:
+        row = outbox.add_outbox_event(db, event)
+        request_trace_id = format(span.get_span_context().trace_id, "032x")
+
+    assert row.trace_context["traceparent"].split("-")[1] == request_trace_id
+
+    seen = []
+    monkeypatch.setattr(outbox_publisher, "publish_event",
+                        lambda payload: seen.append(format(trace.get_current_span().get_span_context().trace_id, "032x")))
+    row.status, row.publish_attempts, row.published_at, row.last_error = "PENDING", 0, None, None
+    publisher = outbox_publisher.OutboxPublisher(poll_interval=1, session_factory=lambda: FakeOutboxSession(row))
+
+    assert publisher.publish_pending_once() is True
+    assert seen == [request_trace_id]
+    assert not trace.get_current_span().get_span_context().is_valid  # the worker context is restored

@@ -20,6 +20,7 @@ from .connection import consumer_connection
 from .exceptions import PermanentEventError
 from .retry import publish_dead_letter, publish_retry
 from .topology import ConsumerTopology, declare_consumer_topology, declare_simple_topology
+from .tracing import consume_span
 
 logger = logging.getLogger(__name__)
 
@@ -141,8 +142,9 @@ class EventConsumer:
         event_type = properties.type if properties else "unknown"
         attempt = delivery_attempt(properties) + 1
         try:
-            event, event_type = self._receive(body, event_type)
-            self.handler(event)
+            with consume_span(properties.headers if properties else None, self.queue_name, event_type):
+                event, event_type = self._receive(body, event_type)
+                self.handler(event)
         except PermanentEventError:
             logger.exception("Permanent RabbitMQ event failure; sending %s to DLQ.", event_type)
             publish_dead_letter(ch, topology, body, properties, event_type)
@@ -182,8 +184,9 @@ class EventConsumer:
         """Simple mode: ack on success, ack+log on permanent errors, delayed nack(requeue) otherwise."""
         event_type = properties.type if properties else "unknown"
         try:
-            event, event_type = self._receive(body, event_type)
-            self.handler(event)
+            with consume_span(properties.headers if properties else None, self.queue_name, event_type):
+                event, event_type = self._receive(body, event_type)
+                self.handler(event)
         except (PermanentEventError, json.JSONDecodeError):
             logger.exception(
                 "Permanent failure for %s in queue %s; message is dropped.",

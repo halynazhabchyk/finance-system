@@ -64,7 +64,8 @@ def publish_dead_letter(
             delivery_mode=2,
             message_id=properties.message_id if properties else None,
             type=properties.type if properties else routing_key,
-            headers={"x-dead-letter-reason": "processing_failed"},
+            # keep the original headers (traceparent) so the DLQ message stays in its trace
+            headers={**(properties.headers or {} if properties else {}), "x-dead-letter-reason": "processing_failed"},
         ),
     )
     logger.error(

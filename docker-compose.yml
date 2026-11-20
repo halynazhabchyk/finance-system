@@ -4,6 +4,10 @@ x-security-env: &security-env
   OIDC_ISSUER: ${OIDC_ISSUER:-http://localhost:8080/auth/realms/finance}
   OIDC_JWKS_URL: ${OIDC_JWKS_URL:-http://keycloak:8080/auth/realms/finance/protocol/openid-connect/certs}
 
+# Distributed tracing: OTLP export to Jaeger (OpenTelemetry).
+x-observability-env: &observability-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-http://jaeger:4318}
+
 # Common environment of the AI components.
 x-ai-common: &ai-common
   GATEWAY_URL: http://traefik
@@ -54,6 +58,10 @@ services:
       - "--metrics.prometheus.entryPoint=metrics"
       - "--metrics.prometheus.addRoutersLabels=true"
       - "--metrics.prometheus.buckets=0.005,0.01,0.025,0.05,0.1,0.25,0.5,1,2.5,5,10"
+      # Traefik starts the trace and passes W3C traceparent to the services.
+      - "--tracing.serviceName=traefik"
+      - "--tracing.otlp=true"
+      - "--tracing.otlp.http.endpoint=http://jaeger:4318/v1/traces"
     ports:
       - "${TRAEFIK_PORT:-8080}:80"
     volumes:
@@ -194,7 +202,7 @@ services:
       CONSUL_HEALTH_TIMEOUT: ${CONSUL_HEALTH_TIMEOUT:-3s}
       CONSUL_DEREGISTER_AFTER: ${CONSUL_DEREGISTER_AFTER:-1m}
       PUBLIC_API_PREFIX: /api/users
-      <<: *security-env
+      <<: [*security-env, *observability-env]
       OIDC_AUDIENCE: user-service
     expose:
       - "8001"
@@ -232,7 +240,7 @@ services:
       CONSUL_HEALTH_TIMEOUT: ${CONSUL_HEALTH_TIMEOUT:-3s}
       CONSUL_DEREGISTER_AFTER: ${CONSUL_DEREGISTER_AFTER:-1m}
       PUBLIC_API_PREFIX: /api/budgets
-      <<: *security-env
+      <<: [*security-env, *observability-env]
       OIDC_AUDIENCE: budget-service
       USER_SERVICE_NAME: user-service
       USER_SERVICE_REQUEST_TIMEOUT: ${USER_SERVICE_REQUEST_TIMEOUT:-5}
@@ -287,7 +295,7 @@ services:
       RABBITMQ_RETRY_DELAY_SECONDS: ${RABBITMQ_RETRY_DELAY_SECONDS:-5}
       REPORT_SIMULATE_FAILURE: ${REPORT_SIMULATE_FAILURE:-false}
       PUBLIC_API_PREFIX: /api/reports
-      <<: *security-env
+      <<: [*security-env, *observability-env]
       OIDC_AUDIENCE: report-service
     expose:
       - "8003"
@@ -471,9 +479,44 @@ services:
       timeout: 3s
       retries: 10
 
+  jaeger:
+    image: jaegertracing/jaeger:2.5.0
+    container_name: finance-jaeger
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${JAEGER_UI_PORT:-16686}:16686"
+
+  loki:
+    image: grafana/loki:3.5.1
+    container_name: finance-loki
+    restart: unless-stopped
+    command: ["-config.file=/etc/loki/local-config.yaml"]
+    volumes:
+      - loki_data:/loki
+    ports:
+      - "127.0.0.1:${LOKI_PORT:-3100}:3100"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:3100/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  alloy:
+    image: grafana/alloy:v1.9.1
+    container_name: finance-alloy
+    restart: unless-stopped
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./infra/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on:
+      loki:
+        condition: service_healthy
+
 volumes:
   consul_data:
   postgres_data:
   rabbitmq_data:
   keycloak_db_data:
   prometheus_data:
+  loki_data:

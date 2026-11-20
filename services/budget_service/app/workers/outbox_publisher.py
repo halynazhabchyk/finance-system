@@ -6,6 +6,8 @@ import asyncio
 import logging
 from datetime import datetime, timezone
 
+from opentelemetry import context, propagate
+
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.repositories import outbox as repository
@@ -32,6 +34,8 @@ class OutboxPublisher:
                 return False
             event_id = event.id
             event_type = event.event_type
+            # Continue the trace of the request that wrote the row (the publish runs later, in this worker).
+            token = context.attach(propagate.extract(event.trace_context or {}))
             try:
                 publish_event(event.payload)
                 repository.mark_published(event, datetime.now(timezone.utc))
@@ -45,6 +49,8 @@ class OutboxPublisher:
                 )
                 self._record_failure(event_id, error)
                 return False
+            finally:
+                context.detach(token)
         logger.info("Outbox event %s (%s) marked PUBLISHED.", event_id, event_type)
         return True
 

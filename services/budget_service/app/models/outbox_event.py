@@ -57,3 +57,5 @@ class OutboxEvent(Base):
         nullable=True,
         index=True,
     )
+    # W3C trace context of the request that wrote the row (traceparent); None for older rows.
+    trace_context: Mapped[dict[str, str] | None] = mapped_column(JSONB, nullable=True)

@@ -11,6 +11,7 @@ import pika
 from .config import publish_retries, rabbitmq_exchange
 from .connection import discard_publisher_connection, publisher_connection
 from .exceptions import RabbitMQPublishError
+from .tracing import publish_span
 
 logger = logging.getLogger(__name__)
 
@@ -29,18 +30,20 @@ def publish_event(event: dict[str, Any]) -> None:
                 exchange_type="topic",
                 durable=True,
             )
-            accepted = channel.basic_publish(
-                exchange=exchange,
-                routing_key=event["event_type"],
-                body=json.dumps(event, default=str).encode(),
-                properties=pika.BasicProperties(
-                    content_type="application/json",
-                    delivery_mode=2,
-                    message_id=event["event_id"],
-                    type=event["event_type"],
-                ),
-                mandatory=True,
-            )
+            with publish_span(exchange, event["event_type"]) as trace_headers:
+                accepted = channel.basic_publish(
+                    exchange=exchange,
+                    routing_key=event["event_type"],
+                    body=json.dumps(event, default=str).encode(),
+                    properties=pika.BasicProperties(
+                        content_type="application/json",
+                        delivery_mode=2,
+                        message_id=event["event_id"],
+                        type=event["event_type"],
+                        headers=trace_headers,
+                    ),
+                    mandatory=True,
+                )
             if accepted is False:
                 raise RabbitMQPublishError("RabbitMQ did not confirm the event.")
             logger.info(

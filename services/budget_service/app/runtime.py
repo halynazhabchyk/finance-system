@@ -15,6 +15,8 @@ from app.api.exception_handlers import register_exception_handlers
 from app.api.routers import budgets, categories, expenses, system
 from shared.web.openapi import install_public_openapi
 from shared.observability.metrics import install_metrics
+from shared.observability.request_log import install_request_log
+from shared.observability.tracing import configure_tracing, instrument_app
 from shared.security.cors import install_cors
 from shared.security.openapi import swagger_ui_oauth_config
 from app.api.dependencies import SERVICE_SCOPES
@@ -29,7 +31,8 @@ GATEWAY_TAGS = api_route_tags("budget-service", "/api/budgets", "/internal/budge
 
 
 def create_app() -> FastAPI:
-    configure_logging()
+    configure_logging("budget-service")
+    configure_tracing("budget-service")
     settings = get_settings()
     service_config = ServiceConfig.from_env("budget-service", 8002, GATEWAY_TAGS)
 
@@ -79,5 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(categories.router)
     app.include_router(expenses.router)
     install_metrics(app, "budget-service")
+    install_request_log(app)
     install_cors(app)
+    instrument_app(app)
     return app

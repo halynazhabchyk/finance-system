@@ -7,6 +7,8 @@ import uuid
 
 from sqlalchemy.exc import SQLAlchemyError
 
+from shared.messaging.tracing import current_trace_context
+
 from app.core.config import get_settings
 from app.models import OutboxEvent
 from app.models.outbox_event import OUTBOX_PENDING
@@ -40,6 +42,7 @@ def add_outbox_event(db, event: dict) -> OutboxEvent:
         payload=event,
         status=OUTBOX_PENDING,
         saga_id=uuid.UUID(saga_id) if saga_id else None,
+        trace_context=current_trace_context() or None,
     )
     db.add(item)
     return item
