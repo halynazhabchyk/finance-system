@@ -165,3 +165,21 @@ def test_renaming_needs_users_write(api):
     assert denied.status_code == 403
     assert 'scope="users:write"' in denied.headers["www-authenticate"]
     assert allowed.status_code == 200, allowed.text
+
+
+def test_database_outage_is_503(api, monkeypatch):
+    """Without its database User Service answers 503, not 500 (the gateway and monitoring see a controlled failure)."""
+    from sqlalchemy.exc import OperationalError
+
+    from app.repositories import users as repository
+
+    def unavailable(db, user_id):
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    monkeypatch.setattr(repository, "get_by_id", unavailable)
+    sub = uuid.uuid4()
+
+    response = api.client.get(f"/internal/users/{sub}", headers={"Authorization": f"Bearer {make_token(sub)}"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "The user database is temporarily unavailable."}

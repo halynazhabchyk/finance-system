@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from shared.log import configure_logging
 
 from app.api.routers import system, users
+from shared.web.database_errors import register_database_error_handler
 from shared.web.errors import register_domain_error_handler
 from shared.web.openapi import install_public_openapi
 from shared.observability.metrics import install_metrics
@@ -53,6 +54,7 @@ def create_app() -> FastAPI:
         },
     )
     register_domain_error_handler(app)
+    register_database_error_handler(app, "The user database is temporarily unavailable.")
     app.include_router(system.router)
     app.include_router(users.router)
     install_metrics(app, "user-service")

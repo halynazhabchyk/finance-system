@@ -92,3 +92,19 @@ def test_reports_without_reports_read_are_403_insufficient_scope(api, path):
     assert response.status_code == 403
     assert response.headers["www-authenticate"] == 'Bearer error="insufficient_scope", scope="reports:read"'
     assert api.calls == []
+
+
+def test_database_outage_is_503(api, monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from app.api.routers import reports as router_module
+
+    def unavailable(*args, **kwargs):
+        raise OperationalError("SELECT 1", {}, Exception("connection refused"))
+
+    monkeypatch.setattr(router_module.report_service, "get_monthly_report", unavailable)
+
+    response = api.client.get("/internal/reports/monthly/2026/11", headers=bearer(make_token()))
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": "The report database is temporarily unavailable."}
