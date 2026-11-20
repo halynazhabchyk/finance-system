@@ -1,0 +1,92 @@
+# Alert rules (critical events) evaluated by Prometheus and sent to Alertmanager.
+# Labels: severity (critical | warning), service. Annotations are used by the n8n incident workflow.
+groups:
+  - name: availability
+    rules:
+      # A gracefully stopped service deregisters from Consul and simply disappears from the
+      # targets, so "up == 0" would never fire: compare the expected services with the UP ones.
+      - alert: ServiceDown
+        expr: |
+          (
+            label_replace(vector(1), "service", "user-service", "", "")
+            or label_replace(vector(1), "service", "budget-service", "", "")
+            or label_replace(vector(1), "service", "report-service", "", "")
+          )
+          unless on (service) (up{job="services"} == 1)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }} недоступний"
+          description: "Понад 1 хвилину немає жодного робочого екземпляра {{ $labels.service }}: сервіс зупинений, впав, не проходить health check (наприклад, недоступна його БД) або не зареєстрований у Consul. Запити до нього через Traefik не обслуговуються."
+          runbook: "docker compose ps; docker compose logs {{ $labels.service }} --since 10m; стан у Consul: http://localhost:8500/ui"
+
+      - alert: GatewayDown
+        expr: up{job="traefik"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          service: traefik
+        annotations:
+          summary: "API Gateway (Traefik) недоступний"
+          description: "Prometheus понад 1 хвилину не може отримати метрики Traefik; уся система недоступна для клієнтів."
+          runbook: "docker compose ps traefik; docker compose logs traefik --since 10m"
+
+  - name: http
+    rules:
+      - alert: HighErrorRate
+        expr: |
+          (
+            sum by (service) (rate(http_server_requests_total{job="services",status=~"5.."}[5m]))
+            / sum by (service) (rate(http_server_requests_total{job="services"}[5m]))
+          ) > 0.05
+          and sum by (service) (rate(http_server_requests_total{job="services"}[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.service }}: частка помилок 5xx {{ $value | humanizePercentage }}"
+          description: "Понад 2 хвилини більше 5 % запитів до {{ $labels.service }} завершуються помилкою 5xx."
+          runbook: "Панель Grafana «Finance System – огляд» → Помилки; журнали рівня ERROR у Loki; доступність PostgreSQL і User Service."
+
+      - alert: GatewayHighErrorRate
+        expr: |
+          (
+            sum(rate(traefik_entrypoint_requests_total{entrypoint="web",code=~"5.."}[5m]))
+            / sum(rate(traefik_entrypoint_requests_total{entrypoint="web"}[5m]))
+          ) > 0.05
+          and sum(rate(traefik_entrypoint_requests_total{entrypoint="web"}[5m])) > 0.1
+        for: 2m
+        labels:
+          severity: critical
+          service: traefik
+        annotations:
+          summary: "API Gateway: частка помилок 5xx {{ $value | humanizePercentage }}"
+          description: "Понад 2 хвилини більше 5 % відповідей Traefik мають статус 5xx."
+          runbook: "Панель Grafana → Traefik: частка 5xx за сервісами – знайти сервіс-джерело."
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(0.95, sum by (service, le) (rate(http_server_request_duration_seconds_bucket{job="services"}[5m]))) > 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.service }}: p95 затримки {{ $value | humanizeDuration }}"
+          description: "Понад 5 хвилин 95-й процентиль тривалості запитів до {{ $labels.service }} перевищує 1 с."
+          runbook: "Траси повільних запитів у Jaeger (http://localhost:16686); навантаження на PostgreSQL."
+
+  - name: messaging
+    rules:
+      - alert: DeadLetterQueueGrowing
+        expr: |
+          label_replace(
+            delta(rabbitmq_detailed_queue_messages{queue=~".+dlq"}[10m]) > 0,
+            "service", "$1", "queue", "(.+-service).*"
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: "Нові повідомлення в DLQ {{ $labels.queue }}"
+          description: "За 10 хвилин у черзі {{ $labels.queue }} з'явилися повідомлення, які не вдалося обробити після всіх повторних спроб."
+          runbook: "RabbitMQ Management (http://localhost:15672) → Queues → {{ $labels.queue }}; журнали споживача рівня ERROR."

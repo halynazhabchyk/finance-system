@@ -539,6 +539,43 @@ services:
       timeout: 3s
       retries: 12
 
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    container_name: finance-alertmanager
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+      - "--storage.path=/alertmanager"
+    volumes:
+      - ./infra/alertmanager:/etc/alertmanager:ro
+      - alertmanager_data:/alertmanager
+    ports:
+      - "127.0.0.1:${ALERTMANAGER_PORT:-9093}:9093"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:9093/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  # Incident workflow: Alertmanager webhook -> Gemini analysis -> GitHub Issue (infra/n8n/workflows).
+  n8n:
+    image: n8nio/n8n:2.48.7
+    container_name: finance-n8n
+    restart: unless-stopped
+    environment:
+      GENERIC_TIMEZONE: Europe/Kyiv
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # the workflow reads the secrets below via $env
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_REPO: ${GITHUB_REPO:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash}
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./infra/n8n/workflows:/workflows:ro
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+
 volumes:
   consul_data:
   postgres_data:
@@ -547,3 +584,5 @@ volumes:
   prometheus_data:
   loki_data:
   grafana_data:
+  alertmanager_data:
+  n8n_data:

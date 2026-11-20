@@ -1,0 +1,96 @@
+# Unit tests of the alert rules: promtool test rules infra/prometheus/tests/alerts_test.yml
+rule_files:
+  - ../alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  # Report Service disappeared from the targets (graceful stop deregistered it from Consul).
+  - interval: 15s
+    input_series:
+      - series: 'up{job="services",service="user-service",instance="user-1"}'
+        values: "1x20"
+      - series: 'up{job="services",service="budget-service",instance="budget-1"}'
+        values: "1x20"
+      - series: 'up{job="traefik",instance="traefik:8082"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: ServiceDown
+        exp_alerts: []          # still pending: "for: 1m"
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: report-service
+            exp_annotations:
+              summary: "report-service недоступний"
+              description: "Понад 1 хвилину немає жодного робочого екземпляра report-service: сервіс зупинений, впав, не проходить health check (наприклад, недоступна його БД) або не зареєстрований у Consul. Запити до нього через Traefik не обслуговуються."
+              runbook: "docker compose ps; docker compose logs report-service --since 10m; стан у Consul: http://localhost:8500/ui"
+      - eval_time: 2m
+        alertname: GatewayDown
+        exp_alerts: []
+
+  # A crashed instance that is still registered (target DOWN) also counts as unavailable.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="services",service="user-service",instance="user-1"}'
+        values: "1x20"
+      - series: 'up{job="services",service="budget-service",instance="budget-1"}'
+        values: "0x20"
+      - series: 'up{job="services",service="report-service",instance="report-1"}'
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: budget-service
+            exp_annotations:
+              summary: "budget-service недоступний"
+              description: "Понад 1 хвилину немає жодного робочого екземпляра budget-service: сервіс зупинений, впав, не проходить health check (наприклад, недоступна його БД) або не зареєстрований у Consul. Запити до нього через Traefik не обслуговуються."
+              runbook: "docker compose ps; docker compose logs budget-service --since 10m; стан у Consul: http://localhost:8500/ui"
+
+  # 10 % of Budget Service requests fail with 503; User Service is healthy.
+  - interval: 15s
+    input_series:
+      - series: 'http_server_requests_total{job="services",service="budget-service",status="200",method="GET",route="/internal/budgets"}'
+        values: "0+27x40"
+      - series: 'http_server_requests_total{job="services",service="budget-service",status="503",method="GET",route="/internal/budgets"}'
+        values: "0+3x40"
+      - series: 'http_server_requests_total{job="services",service="user-service",status="200",method="GET",route="/internal/users/{user_id}"}'
+        values: "0+30x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              service: budget-service
+            exp_annotations:
+              summary: "budget-service: частка помилок 5xx 10%"
+              description: "Понад 2 хвилини більше 5 % запитів до budget-service завершуються помилкою 5xx."
+              runbook: "Панель Grafana «Finance System – огляд» → Помилки; журнали рівня ERROR у Loki; доступність PostgreSQL і User Service."
+
+  # A message lands in the Report Service DLQ.
+  - interval: 1m
+    input_series:
+      - series: 'rabbitmq_detailed_queue_messages{vhost="/",queue="report-service-events.dlq"}'
+        values: "0 0 0 1 1 1"
+      - series: 'rabbitmq_detailed_queue_messages{vhost="/",queue="budget-service-saga-dlq"}'
+        values: "0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: DeadLetterQueueGrowing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              service: report-service
+              vhost: "/"
+              queue: report-service-events.dlq
+            exp_annotations:
+              summary: "Нові повідомлення в DLQ report-service-events.dlq"
+              description: "За 10 хвилин у черзі report-service-events.dlq з'явилися повідомлення, які не вдалося обробити після всіх повторних спроб."
+              runbook: "RabbitMQ Management (http://localhost:15672) → Queues → report-service-events.dlq; журнали споживача рівня ERROR."
