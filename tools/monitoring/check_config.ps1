@@ -1,5 +1,4 @@
-# Validates the monitoring configuration with the tools of the same images that run it.
-# Usage (project root): .\tools\monitoring\check_config.ps1
+# Validates the monitoring configuration (run from the project root).
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $prometheus = "prom/prometheus:v3.4.1"

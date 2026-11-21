@@ -1,4 +1,4 @@
-"""Interactive A2A client: Keycloak token, Agent Card discovery, live states, follow-up answers, errors."""
+"""Interactive A2A client: token, Agent Card, task states, follow-ups, errors."""
 
 import asyncio
 

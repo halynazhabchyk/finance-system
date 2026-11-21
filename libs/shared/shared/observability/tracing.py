@@ -1,10 +1,4 @@
-"""Distributed tracing with OpenTelemetry (W3C traceparent), exported over OTLP to Jaeger.
-
-Traefik starts the trace; each service continues it from the traceparent header, the httpx
-client passes it on to User Service, and shared.messaging carries it through RabbitMQ.
-Without OTEL_EXPORTER_OTLP_ENDPOINT spans are still created (logs keep their trace ids)
-but nothing is exported.
-"""
+"""OpenTelemetry tracing (W3C traceparent) exported over OTLP to Jaeger."""
 
 from __future__ import annotations
 
@@ -33,7 +27,7 @@ def configure_tracing(service: str) -> None:
 
 
 def _instrument_httpx() -> None:
-    """Outgoing httpx calls carry traceparent (User Service client); skipped where httpx is not installed."""
+    """Outgoing httpx calls carry traceparent (if httpx is installed)."""
     try:
         from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
     except ImportError:

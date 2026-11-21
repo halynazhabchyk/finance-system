@@ -1,4 +1,4 @@
-"""Keycloak access token for the A2A chat: from A2A_ACCESS_TOKEN or a hidden prompt; never printed."""
+"""Keycloak token for the A2A chat from A2A_ACCESS_TOKEN or a hidden prompt."""
 
 from __future__ import annotations
 

@@ -63,7 +63,7 @@ class ScriptedLLMClient:
         return step(conversation) if callable(step) else step
 
     def last_tool_envelopes(self) -> list[dict[str, Any]]:
-        """Tool results exactly as the model received them in its latest request (with the data envelope)."""
+        """Tool results of the latest request, as the model received them."""
         for item in reversed(self.requests[-1].conversation):
             if isinstance(item, ToolResultsMessage):
                 return [result.content for result in item.results]

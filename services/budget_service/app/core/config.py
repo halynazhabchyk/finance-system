@@ -46,5 +46,5 @@ class Settings:
 
 @lru_cache
 def get_settings() -> Settings:
-    """One instance per process; tests call get_settings.cache_clear() after changing the environment."""
+    """One instance per process (tests call cache_clear())."""
     return Settings.from_env()

@@ -2,7 +2,7 @@
 
 
 class GuardrailViolation(Exception):
-    """``code`` is machine readable (logged, returned to clients); ``user_message`` is shown to the user."""
+    """``code`` is for logs and clients; ``user_message`` is shown to the user."""
 
     def __init__(self, code: str, user_message: str) -> None:
         super().__init__(user_message)

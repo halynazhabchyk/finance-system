@@ -1,7 +1,4 @@
-"""PostgreSQL connection of a service: settings from <PREFIX>_DB_* variables, engine and sessions.
-
-Each service still owns its database (Database per Service); only this setup code is shared.
-"""
+"""PostgreSQL engine and sessions of a service from <PREFIX>_DB_* variables."""
 
 from __future__ import annotations
 

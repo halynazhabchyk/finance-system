@@ -1,8 +1,4 @@
-"""Structured (JSON) logging for every service, with OpenTelemetry trace and span ids.
-
-One record = one JSON line, so Loki can parse it and a trace_id leads from a log line to
-the trace in Jaeger. Ids are taken from the span that is current when the record is created.
-"""
+"""JSON logging with OpenTelemetry trace and span ids."""
 
 from __future__ import annotations
 
@@ -47,8 +43,7 @@ def configure_logging(service: str | None = None, stream: TextIO | None = None) 
     handler.setFormatter(JsonFormatter(service or os.getenv("SERVICE_NAME", "unknown")))
     root.addHandler(handler)
     root.setLevel(logging.INFO)
-    # Uvicorn logs go through the same JSON handler; its access log is replaced by the request log
-    # of shared.observability (that one has the trace id).
+    # Uvicorn logs use the JSON handler; the access log is replaced by request_log.
     for name in ("uvicorn", "uvicorn.error"):
         logging.getLogger(name).handlers.clear()
         logging.getLogger(name).propagate = True

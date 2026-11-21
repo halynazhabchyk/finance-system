@@ -1,10 +1,8 @@
-# Alert rules (critical events) evaluated by Prometheus and sent to Alertmanager.
-# Labels: severity (critical | warning), service. Annotations are used by the n8n incident workflow.
+# Alert rules sent to Alertmanager; annotations go into the incident ticket.
 groups:
   - name: availability
     rules:
-      # A gracefully stopped service deregisters from Consul and simply disappears from the
-      # targets, so "up == 0" would never fire: compare the expected services with the UP ones.
+      # A stopped service leaves Consul, so compare expected services with the UP ones.
       - alert: ServiceDown
         expr: |
           (

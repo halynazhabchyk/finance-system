@@ -1,8 +1,4 @@
-"""Async adapter over shared.messaging (pika) for the APScheduler jobs.
-
-publish_event is blocking and keeps its RabbitMQ connection per thread, so every call
-runs in one dedicated thread: the connection is reused and the event loop is not blocked.
-"""
+"""Async adapter over shared.messaging for APScheduler jobs: publishes in one dedicated thread."""
 
 from __future__ import annotations
 

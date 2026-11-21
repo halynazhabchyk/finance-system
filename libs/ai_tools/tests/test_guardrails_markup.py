@@ -1,4 +1,4 @@
-"""Level 3: active content (HTML/JS markup, dangerous URIs, code) – input rejected, model answer sanitized."""
+"""Level 3: active content is rejected in input and removed from answers."""
 
 import asyncio
 import logging

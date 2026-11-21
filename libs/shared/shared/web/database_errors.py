@@ -1,7 +1,4 @@
-"""HTTP mapping of unhandled database failures: 503 without internal details.
-
-Imported only by services that own a database (it depends on SQLAlchemy).
-"""
+"""Unhandled database failures as HTTP 503 without internal details."""
 
 from __future__ import annotations
 

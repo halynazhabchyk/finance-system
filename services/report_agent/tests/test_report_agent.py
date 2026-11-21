@@ -1,4 +1,4 @@
-"""report-agent: Agent Card, analytical skills, A2A integration with budget-agent (5.4, 5.5, 5.8)."""
+"""report-agent: Agent Card, skills and A2A integration with budget-agent."""
 
 import asyncio
 import logging

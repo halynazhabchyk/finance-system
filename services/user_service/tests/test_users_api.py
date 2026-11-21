@@ -168,7 +168,7 @@ def test_renaming_needs_users_write(api):
 
 
 def test_database_outage_is_503(api, monkeypatch):
-    """Without its database User Service answers 503, not 500 (the gateway and monitoring see a controlled failure)."""
+    """Without its database User Service answers 503, not 500."""
     from sqlalchemy.exc import OperationalError
 
     from app.repositories import users as repository

@@ -1,7 +1,4 @@
-"""Client of the User Service Open Host Service GET /internal/users/{user_id}.
-
-Raises shared domain errors; the API layer of the caller turns them into HTTP responses.
-"""
+"""Client of the User Service Open Host Service GET /internal/users/{user_id}."""
 
 from __future__ import annotations
 

@@ -43,7 +43,7 @@ def check_user_message(text: str, max_chars: int) -> str:
 
 
 def truncate_tool_result(result: dict[str, Any], max_chars: int) -> dict[str, Any]:
-    """Keep the serialized tool result within ``max_chars`` (long lists are cut, flagged for the model)."""
+    """Cut the serialized tool result to ``max_chars``."""
     serialized = json.dumps(result, ensure_ascii=False, default=str)
     if len(serialized) <= max_chars:
         return result

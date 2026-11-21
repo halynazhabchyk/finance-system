@@ -1,6 +1,4 @@
-// Grafana Alloy: logs of the project's containers -> Loki.
-// Labels: service (compose service name), container; level is taken from the JSON log line.
-// trace_id stays inside the JSON line: in LogQL use  | json | trace_id = "<id>"
+// Grafana Alloy: container logs -> Loki (labels service, container, level).
 
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"

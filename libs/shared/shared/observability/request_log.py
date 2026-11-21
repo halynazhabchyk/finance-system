@@ -1,7 +1,4 @@
-"""One structured log line per HTTP request, written inside the request span (so it has the trace id).
-
-Replaces the uvicorn access log, which is written after the span has ended.
-"""
+"""One log line per HTTP request, written inside the request span."""
 
 from __future__ import annotations
 

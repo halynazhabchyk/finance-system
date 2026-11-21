@@ -1,10 +1,4 @@
-"""HTTP metrics of a FastAPI service for Prometheus: latency histogram and request counter.
-
-Labels: service, method, route (the route template, e.g. /internal/budgets/{budget_id},
-so ids do not create new series) and status. Latency percentiles (p50/p95/p99) are
-computed in Prometheus with histogram_quantile(); throughput and error rate come from
-the counter. The endpoint /internal/metrics is scraped inside the Docker network only.
-"""
+"""Prometheus HTTP metrics of a FastAPI service: latency histogram and request counter."""
 
 from __future__ import annotations
 
@@ -35,7 +29,7 @@ REQUESTS = Counter(
 
 
 class MetricsMiddleware:
-    """Pure ASGI middleware: measures every HTTP request, including unhandled exceptions (status 500)."""
+    """ASGI middleware measuring every request; unhandled exceptions count as 500."""
 
     def __init__(self, app: ASGIApp, service: str) -> None:
         self.app = app

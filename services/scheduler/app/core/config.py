@@ -1,7 +1,4 @@
-"""Scheduler configuration loaded from environment variables.
-
-RabbitMQ URL, exchange and publish retries are read by shared.messaging itself.
-"""
+"""Scheduler configuration from environment variables."""
 
 from __future__ import annotations
 

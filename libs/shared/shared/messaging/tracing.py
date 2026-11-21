@@ -1,8 +1,4 @@
-"""Trace context through RabbitMQ: W3C traceparent in AMQP headers, never in the event body.
-
-The event format stays unchanged (backward compatible); a message without the header
-simply starts a new trace on the consumer side.
-"""
+"""Trace context through RabbitMQ: W3C traceparent in AMQP headers."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Scenarios of requirements 3.2 (chained tool calls) and 3.5 (guardrails), end to end through the API."""
+"""End-to-end scenarios: chained tool calls and guardrails."""
 
 import logging
 from datetime import date

@@ -47,7 +47,7 @@ def get_or_create_profile(db: Session, claims: ProfileClaims) -> UserAccount:
 
 
 def require_owner(profile: UserAccount, user_id: uuid.UUID) -> None:
-    """A user may act only on their own profile; another id is 403 (it names a user, nothing to hide)."""
+    """A user may act only on their own profile; another id is 403."""
     if profile.user_id != user_id:
         raise PermissionDeniedError("The token does not authorize access to this user.")
 

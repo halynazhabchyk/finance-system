@@ -1,13 +1,4 @@
-"""Traffic for the monitoring demo: requests to User, Budget and Report Service through Traefik.
-
-With a token (LOAD_TEST_TOKEN or --token) the requests succeed; a share of requests is sent
-without a token and gets 401, so the error panels are not empty. 5xx: stop PostgreSQL while
-the script runs (docker compose stop postgres), then start it again.
-
-Usage (from the project root):
-    $env:LOAD_TEST_TOKEN = "<access token from Swagger>"
-    .\\.venv\\Scripts\\python.exe tools\\load\\generate_load.py --duration 120 --concurrency 5
-"""
+"""Load for the monitoring demo through Traefik (token from LOAD_TEST_TOKEN)."""
 
 from __future__ import annotations
 
