@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import random
 import socket
+import threading
 from contextlib import contextmanager
 from collections.abc import Sequence
 from dataclasses import dataclass
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, urlopen
+
+logger = logging.getLogger(__name__)
 
 
 class ConsulError(RuntimeError):
@@ -115,6 +119,22 @@ class ConsulClient:
                 f"Could not register {self.config.name} in Consul."
             ) from error
 
+    def is_registered(self) -> bool:
+        """False when Consul no longer knows this instance."""
+        request = Request(
+            self._url(f"/v1/agent/service/{quote(self.config.service_id, safe='')}"),
+            method="GET",
+        )
+        try:
+            with urlopen(request, timeout=self.config.request_timeout):
+                return True
+        except HTTPError as error:
+            if error.code == 404:
+                return False
+            raise ConsulUnavailableError("Could not check the Consul registration.") from error
+        except (OSError, URLError) as error:
+            raise ConsulUnavailableError("Could not check the Consul registration.") from error
+
     def deregister(self) -> None:
         request = Request(
             self._url(
@@ -178,18 +198,34 @@ def consul_enabled() -> bool:
     }
 
 
+def keep_registered(client: ConsulClient, stop: threading.Event, interval: float) -> None:
+    """Re-register the instance whenever Consul has dropped it."""
+    while not stop.wait(interval):
+        try:
+            if not client.is_registered():
+                client.register()
+                logger.warning("Service %s was missing in Consul and has been registered again", client.config.service_id)
+        except ConsulUnavailableError:
+            logger.debug("Consul is unavailable; the registration will be checked again", exc_info=True)
+
+
 @contextmanager
 def service_registration(config: ServiceConfig):
-    """Register one instance and deregister it on graceful shutdown."""
-    registered = False
-    if consul_enabled():
-        register_service(config)
-        registered = True
+    """Register the instance, keep it registered, deregister on shutdown."""
+    if not consul_enabled():
+        yield
+        return
+    client = ConsulClient(config)
+    client.register()
+    stop = threading.Event()
+    interval = float(os.getenv("CONSUL_REREGISTER_INTERVAL", "30"))
+    watchdog = threading.Thread(target=keep_registered, args=(client, stop, interval), name="consul-registration", daemon=True)
+    watchdog.start()
     try:
         yield
     finally:
-        if registered:
-            deregister_service(config)
+        stop.set()
+        client.deregister()
 
 
 def discover_service(
@@ -219,7 +255,7 @@ def discover_service(
 
 
 def gateway_route_tags(service_name: str, public_prefix: str, *, strip_prefix: bool) -> list[str]:
-    """Traefik route for a component served under ``public_prefix`` (MCP keeps the path, agents strip it)."""
+    """Traefik route for a component under ``public_prefix``."""
     tags = [
         "traefik.enable=true",
         f"traefik.http.routers.{service_name}.rule=PathPrefix(`{public_prefix}`)",
@@ -243,7 +279,7 @@ def api_route_tags(
     *,
     rule: str | None = None,
 ) -> list[str]:
-    """Traefik routes /api/X -> /internal/X plus public Swagger UI and OpenAPI; ``rule`` narrows the API route."""
+    """Traefik routes /api/X -> /internal/X plus Swagger UI and OpenAPI."""
     strip_middleware = f"{service_name}-strip"
     add_middleware = f"{service_name}-internal"
     tags = [
