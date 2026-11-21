@@ -557,22 +557,24 @@ services:
       timeout: 3s
       retries: 10
 
-  # Incident workflow: Alertmanager webhook -> Gemini analysis -> GitHub Issue (infra/n8n/workflows).
+  # Incident workflow: Alertmanager -> AI Agent (Gemini) -> GitHub Issue.
   n8n:
     image: n8nio/n8n:2.48.7
     container_name: finance-n8n
     restart: unless-stopped
+    entrypoint: ["tini", "--", "/bin/sh", "/n8n-init/init.sh"]
     environment:
       GENERIC_TIMEZONE: Europe/Kyiv
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"   # the workflow reads the secrets below via $env
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       GITHUB_REPO: ${GITHUB_REPO:-}
-      LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-gemini-3.5-flash}
+      # API key of the "Gemini (LLM_API_KEY)" credential: kept out of the n8n database and the repository.
+      CREDENTIALS_OVERWRITE_DATA: '{"googlePalmApi":{"apiKey":"${LLM_API_KEY:-}"}}'
     volumes:
       - n8n_data:/home/node/.n8n
-      - ./infra/n8n/workflows:/workflows:ro
+      - ./infra/n8n:/n8n-init:ro
     ports:
       - "127.0.0.1:${N8N_PORT:-5678}:5678"
 

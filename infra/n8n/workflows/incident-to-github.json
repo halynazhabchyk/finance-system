@@ -92,7 +92,7 @@
       "typeVersion": 2.2,
       "position": [
         1100,
-        200
+        300
       ],
       "parameters": {
         "conditions": {
@@ -120,34 +120,44 @@
       }
     },
     {
-      "id": "gemini",
-      "name": "AI analysis (Gemini)",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
+      "id": "agent",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
       "position": [
         1320,
         100
       ],
+      "onError": "continueRegularOutput",
       "parameters": {
-        "method": "POST",
-        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $env.LLM_MODEL }}:generateContent",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-goog-api-key",
-              "value": "={{ $env.LLM_API_KEY }}"
-            }
-          ]
-        },
+        "promptType": "define",
+        "text": "=Алерт: {{ $json.alertname }}\nСервіс: {{ $json.service }}\nSeverity: {{ $json.severity }}\nПідсумок: {{ $json.summary }}\nОпис: {{ $json.description }}\nRunbook: {{ $json.runbook }}",
         "options": {
-          "timeout": 30000
-        },
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ contents: [{ parts: [{ text: `Ти черговий інженер (SRE) системи Finance System: FastAPI-мікросервіси user-service, budget-service, report-service за API Gateway Traefik, Consul, PostgreSQL, RabbitMQ, Keycloak. Проаналізуй алерт і відповідай українською лише JSON вигляду {\"title\": \"коротка назва інциденту\", \"cause\": \"ймовірна причина\", \"steps\": [\"3-5 перших кроків\"]}.\\nАлерт: ${$json.alertname}\\nСервіс: ${$json.service}\\nSeverity: ${$json.severity}\\nПідсумок: ${$json.summary}\\nОпис: ${$json.description}\\nRunbook: ${$json.runbook}` }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) }}"
+          "systemMessage": "Ти черговий інженер (SRE) системи Finance System: FastAPI-мікросервіси user-service, budget-service, report-service за API Gateway Traefik, Consul, PostgreSQL, RabbitMQ, Keycloak; запуск у Docker Compose. Проаналізуй алерт і відповідай українською лише JSON без markdown вигляду {\"title\": \"коротка назва інциденту\", \"cause\": \"ймовірна причина\", \"steps\": [\"3-5 перших кроків\"]}."
+        }
+      }
+    },
+    {
+      "id": "gemini",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "modelName": "={{ 'models/' + $env.LLM_MODEL }}",
+        "options": {
+          "temperature": 0
+        }
       },
-      "onError": "continueRegularOutput"
+      "credentials": {
+        "googlePalmApi": {
+          "id": "geminiFinance01",
+          "name": "Gemini (LLM_API_KEY)"
+        }
+      }
     },
     {
       "id": "build",
@@ -160,7 +170,7 @@
       ],
       "parameters": {
         "mode": "runOnceForEachItem",
-        "jsCode": "// Issue text: Gemini analysis when available, otherwise the template only.\nconst a = $('Is new incident?').item.json;\nlet ai = null;\ntry {\n  ai = JSON.parse($json.candidates[0].content.parts[0].text);\n} catch (e) {\n  ai = null;\n}\nconst analysis = ai\n  ? `## Аналіз AI (Gemini)\\n**Ймовірна причина:** ${ai.cause}\\n\\n**Перші кроки:**\\n${(ai.steps || []).map((s) => `- ${s}`).join('\\n')}`\n  : '## Аналіз AI\\nНедоступний – квиток створено за шаблоном.';\nconst body = [\n  analysis,\n  '## Алерт',\n  `- **Правило:** ${a.alertname}`,\n  `- **Сервіс:** ${a.service}`,\n  `- **Severity:** ${a.severity}`,\n  `- **Початок:** ${a.startsAt}`,\n  `- **Опис:** ${a.description}`,\n  `- **Runbook:** ${a.runbook}`,\n  '',\n  `Fingerprint: ${a.fingerprint}`,\n].join('\\n');\nreturn {\n  json: {\n    title: `[${a.severity}] ${ai && ai.title ? ai.title : a.summary}`,\n    body,\n    labels: ['incident', `severity:${a.severity}`, `service:${a.service}`],\n  },\n};"
+        "jsCode": "// Issue text: AI Agent analysis when available, otherwise the template only.\nconst a = $('Is new incident?').item.json;\nlet ai = null;\ntry {\n  ai = JSON.parse(String($json.output).replace(/^```(json)?|```$/gm, '').trim());\n} catch (e) {\n  ai = null;\n}\nconst analysis = ai\n  ? `## Аналіз AI (Gemini)\\n**Ймовірна причина:** ${ai.cause}\\n\\n**Перші кроки:**\\n${(ai.steps || []).map((s) => `- ${s}`).join('\\n')}`\n  : '## Аналіз AI\\nНедоступний – квиток створено за шаблоном.';\nconst body = [\n  analysis,\n  '## Алерт',\n  `- **Правило:** ${a.alertname}`,\n  `- **Сервіс:** ${a.service}`,\n  `- **Severity:** ${a.severity}`,\n  `- **Початок:** ${a.startsAt}`,\n  `- **Опис:** ${a.description}`,\n  `- **Runbook:** ${a.runbook}`,\n  '',\n  `Fingerprint: ${a.fingerprint}`,\n].join('\\n');\nreturn {\n  json: {\n    title: `[${a.severity}] ${ai && ai.title ? ai.title : a.summary}`,\n    body,\n    labels: ['incident', `severity:${a.severity}`, `service:${a.service}`],\n  },\n};"
       }
     },
     {
@@ -203,7 +213,7 @@
       "typeVersion": 2.2,
       "position": [
         1320,
-        400
+        500
       ],
       "parameters": {
         "conditions": {
@@ -346,7 +356,7 @@
       "main": [
         [
           {
-            "node": "AI analysis (Gemini)",
+            "node": "AI Agent",
             "type": "main",
             "index": 0
           }
@@ -360,12 +370,23 @@
         ]
       ]
     },
-    "AI analysis (Gemini)": {
+    "AI Agent": {
       "main": [
         [
           {
             "node": "Build issue",
             "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
             "index": 0
           }
         ]

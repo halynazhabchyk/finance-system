@@ -12,7 +12,8 @@ $suites = @(
     ".\services\mcp_server\tests",
     ".\services\budget_agent\tests",
     ".\services\report_agent\tests",
-    ".\tools\a2a_chat\tests"
+    ".\tools\a2a_chat\tests",
+    ".\infra\n8n\tests"
 )
 
 $failed = @()
